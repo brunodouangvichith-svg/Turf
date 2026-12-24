@@ -32,6 +32,28 @@ def forme(musique: str) -> tuple[float, float, float]:
     return float(np.mean(places)), sum(p <= 3 for p in places) / len(r), sum(not x.isdigit() for x in r) / len(r)
 
 
+LETTRES = {"PLAT": "p", "ATTELE": "a", "MONTE": "m", "HAIE": "h", "STEEPLECHASE": "s", "STEEPLE": "s", "CROSS": "c"}
+
+
+def forme_discipline(musique: str, course: dict) -> float:
+    """Place moyenne sur les 5 dernières courses de la même discipline (lettre de la musique)."""
+    texte = (course.get("specialite") or "") + " " + (course.get("discipline") or "")
+    lettre = next((v for k, v in LETTRES.items() if k in texte.upper()), "")
+    r = [x for x, d in re.findall(r"([0-9DATR])([a-z])", re.sub(r"\(\d+\)", "", musique or "")) if d == lettre][:5]
+    return float(np.mean([int(x) if x.isdigit() and x != "0" else 11 for x in r])) if r else np.nan
+
+
+def aptitude(vus: list, course: dict) -> list:
+    """Dans les Quinté précédents du cheval : repos, et part de top 5 à distance proche et sur le même terrain."""
+    repos = np.nan
+    if vus:
+        repos = np.log1p((dt.date.fromisoformat(course["date"]) - dt.date.fromisoformat(vus[-1][0])).days)
+    part = lambda l: (sum(l) + 0.5) / (len(l) + 2) if l else np.nan
+    distance, terrain = nombre(course.get("distance")), course.get("terrain") or ""
+    return [repos, part([ok for _, d, _, ok in vus if abs(d - distance) <= 200]),
+            part([ok for _, _, t, ok in vus if terrain and t == terrain])]
+
+
 def preparer(courses: list, partants: list) -> list:
     """Une entrée par course, dans l'ordre chronologique : (date, numéros, matrice, arrivée, cotes)."""
     par_date = defaultdict(list)
@@ -39,6 +61,7 @@ def preparer(courses: list, partants: list) -> list:
         if p["statut"] == "PARTANT":
             par_date[p["date"]].append(p)
     passe = {"jockey": defaultdict(lambda: [0, 0]), "entraineur": defaultdict(lambda: [0, 0])}
+    chevaux_vus = defaultdict(list)  # nom -> [(date, distance, terrain, dans les 5)]
     sortie = []
     for course in sorted(courses, key=lambda x: x["date"]):
         chevaux = par_date.get(course["date"], [])
@@ -65,6 +88,8 @@ def preparer(courses: list, partants: list) -> list:
             for role in passe:  # réussite dans les Quinté PRÉCÉDENTS seulement
                 places, total = passe[role][p[role]]
                 f[role] = (places + 1.5) / (total + 5)
+            f["forme_discipline"] = forme_discipline(p["musique"], course)
+            f["repos"], f["apt_distance"], f["apt_terrain"] = aptitude(chevaux_vus[p["nom"]], course)
             lignes.append([np.nan if k in EXCLUS else float(v) for k, v in f.items()])
         x = np.array(lignes)
         # chaque critère est exprimé par rapport aux autres partants de la même course
@@ -77,6 +102,8 @@ def preparer(courses: list, partants: list) -> list:
         cotes = [nombre(p["cote_matin"], 999) for p in chevaux]
         sortie.append((course["date"], nums, np.hstack([z, ~connu]), arrivee, cotes))
         for p in chevaux:  # après la course seulement
+            chevaux_vus[p["nom"]].append((course["date"], nombre(course.get("distance")), course.get("terrain") or "",
+                                          int(p["num"]) in arrivee[:5]))
             for role in passe:
                 s = passe[role][p[role]]
                 s[0] += int(p["num"]) in arrivee[:5]
