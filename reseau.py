@@ -116,7 +116,33 @@ def scores(poids, x):
     return np.tanh(x @ W1 + b1) @ w2
 
 
-def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2: float = 0.01):
+def ecart(s: np.ndarray, nums: list, arrivee: list, ordre: bool) -> np.ndarray:
+    """Gradient de la perte par rapport aux scores.
+
+    ordre=False : les 5 premiers comptent à égalité. ordre=True : le réseau apprend le 1er,
+    puis le 2e parmi les restants, jusqu'au 5e (modèle de Plackett-Luce).
+    """
+    def softmax(restants):
+        p = np.where(restants, np.exp(s - s.max()), 0.0)
+        return p / p.sum()
+
+    restants = np.ones(len(nums), bool)
+    if not ordre:
+        cible = np.array([n in arrivee[:5] for n in nums], float)
+        return softmax(restants) - cible / max(cible.sum(), 1)
+    total, rangs = np.zeros(len(nums)), 0
+    for n in arrivee[:5]:
+        if n not in nums:
+            continue
+        i = nums.index(n)
+        total += softmax(restants)
+        total[i] -= 1
+        restants[i] = False
+        rangs += 1
+    return total / max(rangs, 1)
+
+
+def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2: float = 0.01, ordre: bool = False):
     rng = np.random.default_rng(graine)
     d = courses[0][2].shape[1]
     poids = [rng.normal(0, 0.1, (d, cache)), np.zeros(cache), rng.normal(0, 0.1, cache)]
@@ -126,11 +152,7 @@ def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2:
             _, nums, x, arrivee, _ = courses[i]
             W1, b1, w2 = poids
             h = np.tanh(x @ W1 + b1)
-            s = h @ w2
-            p = np.exp(s - s.max())
-            p /= p.sum()
-            cible = np.array([n in arrivee[:5] for n in nums], float)
-            ds = p - cible / max(cible.sum(), 1)
+            ds = ecart(h @ w2, nums, arrivee, ordre)
             dh = np.outer(ds, w2) * (1 - h ** 2)
             grads = [x.T @ dh + l2 * W1, dh.sum(0), h.T @ ds + l2 * w2]
             t += 1
@@ -185,8 +207,10 @@ def main() -> None:
     for r in c.charger("rapports"):
         rapports[r["date"]][r["libelle"]] = float(r["euros_pour_1"])
     modeles = [apprendre(train, g) for g in range(5)]
+    modeles_ordre = [apprendre(train, g, ordre=True) for g in range(5)]
     resultats = {
         "Réseau de neurones": evaluer(tests, lambda x: choix(modeles, x), rapports),
+        "Réseau, ordre d'arrivée": evaluer(tests, lambda x: choix(modeles_ordre, x), rapports),
         "Repère : 5 favoris du matin": evaluer(tests, lambda x: [n for _, n in sorted(zip(x[4], x[1]))], rapports),
     }
     hasard = float(np.mean([25 / len(x[1]) for x in tests]))
