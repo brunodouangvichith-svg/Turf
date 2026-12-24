@@ -1,0 +1,42 @@
+name: Relevé avant course
+
+# Plusieurs essais le matin : GitHub peut retarder les tâches de plusieurs heures.
+on:
+  schedule:
+    - cron: "11 2 * * *"
+    - cron: "41 4 * * *"
+    - cron: "7 7 * * *"
+    - cron: "37 9 * * *"
+    - cron: "13 12 * * *"
+  workflow_dispatch:
+  push:
+    paths: ["avant_course.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: avant-course
+
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -X utf8 avant_course.py
+      - name: Enregistrer
+        if: always()
+        run: |
+          [ -d data ] || exit 0
+          git add data
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Contrôle avant course $(date -u +%Y-%m-%d)"
+          git pull --rebase && git push
