@@ -1,0 +1,177 @@
+"""Réseau de neurones du Quinté+ : seule méthode de pronostic du projet.
+
+Il note chaque partant, les notes sont mises en concurrence au sein d'une course (softmax),
+et il apprend à placer les 5 premiers en tête. Entraîné sur le passé, jugé sur les 12 derniers mois.
+La cote du matin est une entrée ; la cote finale, connue trop tard, n'est pas utilisée.
+"""
+import datetime as dt
+import re
+from collections import defaultdict
+
+import numpy as np
+
+import collecte as c
+
+# Champs à retirer si le contrôle avant/après course révèle qu'ils contiennent le résultat.
+EXCLUS: set[str] = set()
+
+
+def nombre(v, defaut=np.nan) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return defaut
+
+
+def forme(musique: str) -> tuple[float, float, float]:
+    """Sur les 5 dernières courses : place moyenne (0 ou incident = 11), part de podiums, part d'incidents."""
+    r = re.findall(r"([0-9DATR])[a-z]", re.sub(r"\(\d+\)", "", musique or ""))[:5]
+    if not r:
+        return np.nan, np.nan, np.nan
+    places = [int(x) if x.isdigit() and x != "0" else 11 for x in r]
+    return float(np.mean(places)), sum(p <= 3 for p in places) / len(r), sum(not x.isdigit() for x in r) / len(r)
+
+
+def preparer(courses: list, partants: list) -> list:
+    """Une entrée par course, dans l'ordre chronologique : (date, numéros, matrice, arrivée, cotes)."""
+    par_date = defaultdict(list)
+    for p in partants:
+        if p["statut"] == "PARTANT":
+            par_date[p["date"]].append(p)
+    passe = {"jockey": defaultdict(lambda: [0, 0]), "entraineur": defaultdict(lambda: [0, 0])}
+    sortie = []
+    for course in sorted(courses, key=lambda x: x["date"]):
+        chevaux = par_date.get(course["date"], [])
+        arrivee = [int(n) for n in course["arrivee"].split("-") if n]
+        if len(chevaux) < 8 or len(arrivee) < 5:
+            continue
+        lignes = []
+        for p in chevaux:
+            f = {}
+            f["age"] = nombre(p["age"])
+            for k in ("corde", "poids", "valeur", "cote_matin"):
+                f[k] = nombre(p[k])
+            f["cote_matin"] = np.log(f["cote_matin"]) if f["cote_matin"] > 0 else np.nan
+            f["male"], f["hongre"] = p["sexe"] == "MALES", p["sexe"] == "HONGRES"
+            f["deferre"] = p["deferre"].startswith("DEFERRE")
+            f["oeilleres"] = p["oeilleres"] not in ("", "SANS_OEILLERES")
+            f["forme_place"], f["forme_podium"], f["forme_incident"] = forme(p["musique"])
+            n = max(nombre(p["courses"], 0), 0)
+            f["courses"] = np.log1p(n)
+            f["victoires"] = nombre(p["victoires"], 0) / (n + 5)
+            f["places"] = nombre(p["places"], 0) / (n + 5)
+            f["gains_carriere"] = np.log1p(max(nombre(p["gains_carriere"], 0), 0) / max(n, 1))
+            f["gains_annee"] = np.log1p(max(nombre(p["gains_annee"], 0), 0))
+            for role in passe:  # réussite dans les Quinté PRÉCÉDENTS seulement
+                places, total = passe[role][p[role]]
+                f[role] = (places + 1.5) / (total + 5)
+            lignes.append([np.nan if k in EXCLUS else float(v) for k, v in f.items()])
+        x = np.array(lignes)
+        # chaque critère est exprimé par rapport aux autres partants de la même course
+        connu = ~np.isnan(x)
+        n = np.maximum(connu.sum(0), 1)
+        moyenne = np.where(connu, x, 0).sum(0) / n
+        ecart = np.sqrt((np.where(connu, x - moyenne, 0) ** 2).sum(0) / n)
+        z = np.where(connu, (x - moyenne) / np.where(ecart > 1e-9, ecart, 1), 0)
+        nums = [int(p["num"]) for p in chevaux]
+        cotes = [nombre(p["cote_matin"], 999) for p in chevaux]
+        sortie.append((course["date"], nums, np.hstack([z, ~connu]), arrivee, cotes))
+        for p in chevaux:  # après la course seulement
+            for role in passe:
+                s = passe[role][p[role]]
+                s[0] += int(p["num"]) in arrivee[:5]
+                s[1] += 1
+    return sortie
+
+
+def scores(poids, x):
+    W1, b1, w2 = poids
+    return np.tanh(x @ W1 + b1) @ w2
+
+
+def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2: float = 0.01):
+    rng = np.random.default_rng(graine)
+    d = courses[0][2].shape[1]
+    poids = [rng.normal(0, 0.1, (d, cache)), np.zeros(cache), rng.normal(0, 0.1, cache)]
+    m, v, t = [np.zeros_like(p) for p in poids], [np.zeros_like(p) for p in poids], 0
+    for _ in range(epoques):
+        for i in rng.permutation(len(courses)):
+            _, nums, x, arrivee, _ = courses[i]
+            W1, b1, w2 = poids
+            h = np.tanh(x @ W1 + b1)
+            s = h @ w2
+            p = np.exp(s - s.max())
+            p /= p.sum()
+            cible = np.array([n in arrivee[:5] for n in nums], float)
+            ds = p - cible / max(cible.sum(), 1)
+            dh = np.outer(ds, w2) * (1 - h ** 2)
+            grads = [x.T @ dh + l2 * W1, dh.sum(0), h.T @ ds + l2 * w2]
+            t += 1
+            for k, g in enumerate(grads):
+                m[k] = 0.9 * m[k] + 0.1 * g
+                v[k] = 0.999 * v[k] + 0.001 * g ** 2
+                poids[k] = poids[k] - 0.003 * (m[k] / (1 - 0.9 ** t)) / (np.sqrt(v[k] / (1 - 0.999 ** t)) + 1e-8)
+    return poids
+
+
+def choix(modeles, course) -> list:
+    """Les numéros du plus au moins probable d'après la moyenne de plusieurs réseaux."""
+    s = sum(scores(m, course[2]) for m in modeles)
+    return [course[1][i] for i in np.argsort(-s)]
+
+
+def evaluer(tests: list, selection, rapports: dict) -> dict:
+    """Bons dans les 5, gagnant trouvé, et bilan d'un Tiercé à 1 € et d'un Quinté+ à 2 € par course."""
+    bons, gagnant, mise, gain = [], 0, 0.0, 0.0
+    for course in tests:
+        date, _, _, arrivee, _ = course
+        s = selection(course)
+        bons.append(len(set(s[:5]) & set(arrivee[:5])))
+        gagnant += s[0] == arrivee[0]
+        r = rapports.get(date, {})
+        if not r:
+            continue
+        mise += 3
+        if s[:3] == arrivee[:3]:
+            gain += r.get("Tiercé Ordre", 0)
+        elif set(s[:3]) == set(arrivee[:3]):
+            gain += r.get("Tiercé Désordre", 0)
+        if s[:5] == arrivee[:5]:
+            gain += 2 * r.get("Quinté+ Ordre", 0)
+        elif set(s[:5]) == set(arrivee[:5]):
+            gain += 2 * r.get("Quinté+ Désordre", 0)
+        elif len(set(s[:5]) & set(arrivee[:4])) == 4:
+            gain += 2 * r.get("Bonus 4sur5", 0)
+        elif set(arrivee[:3]) <= set(s[:5]):
+            gain += 2 * r.get("Bonus 3", 0)
+    return {"bons": float(np.mean(bons)), "gagnant": gagnant / len(tests), "mise": mise, "gain": gain}
+
+
+def main() -> None:
+    courses = preparer(c.charger("courses"), c.charger("partants"))
+    if len(courses) < 200:
+        raise SystemExit(f"Trop peu de courses exploitables : {len(courses)}")
+    limite = (dt.date.fromisoformat(courses[-1][0]) - dt.timedelta(days=365)).isoformat()
+    train = [x for x in courses if x[0] <= limite]
+    tests = [x for x in courses if x[0] > limite]
+    rapports = defaultdict(dict)
+    for r in c.charger("rapports"):
+        rapports[r["date"]][r["libelle"]] = float(r["euros_pour_1"])
+    modeles = [apprendre(train, g) for g in range(5)]
+    resultats = {
+        "Réseau de neurones": evaluer(tests, lambda x: choix(modeles, x), rapports),
+        "Repère : 5 favoris du matin": evaluer(tests, lambda x: [n for _, n in sorted(zip(x[4], x[1]))], rapports),
+    }
+    hasard = float(np.mean([25 / len(x[1]) for x in tests]))
+    lignes = ["# Réseau de neurones : test sur 12 mois jamais vus", "",
+              f"Entraînement : {len(train)} courses. Test : {len(tests)} courses après le {limite}. "
+              f"Au hasard : {hasard:.2f} bons sur 5.", "",
+              "| Méthode | Bons sur 5 | Gagnant trouvé | Misé | Gagné |", "|---|---|---|---|---|"]
+    lignes += [f"| {nom} | {r['bons']:.2f} | {r['gagnant']:.0%} | {r['mise']:.0f} € | {r['gain']:.0f} € |"
+               for nom, r in resultats.items()]
+    (c.DATA / "reseau_resultats.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    print("\n".join(lignes))
+
+
+if __name__ == "__main__":
+    main()
