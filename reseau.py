@@ -5,6 +5,7 @@ et il apprend à placer les 5 premiers en tête. Entraîné sur le passé, jugé
 La cote du matin est une entrée ; la cote finale, connue trop tard, n'est pas utilisée.
 """
 import datetime as dt
+import json
 import re
 from collections import defaultdict
 
@@ -54,7 +55,7 @@ def aptitude(vus: list, course: dict) -> list:
             part([ok for _, _, t, ok in vus if terrain and t == terrain])]
 
 
-def preparer(courses: list, partants: list) -> list:
+def preparer(courses: list, partants: list, a_venir: str = "") -> list:
     """Une entrée par course, dans l'ordre chronologique : (date, numéros, matrice, arrivée, cotes)."""
     par_date = defaultdict(list)
     for p in partants:
@@ -66,7 +67,7 @@ def preparer(courses: list, partants: list) -> list:
     for course in sorted(courses, key=lambda x: x["date"]):
         chevaux = par_date.get(course["date"], [])
         arrivee = [int(n) for n in course["arrivee"].split("-") if n]
-        if len(chevaux) < 8 or len(arrivee) < 5:
+        if len(chevaux) < 8 or (len(arrivee) < 5 and course["date"] != a_venir):
             continue
         lignes = []
         for p in chevaux:
@@ -220,6 +221,11 @@ def main() -> None:
               "| Méthode | Bons sur 5 | Gagnant trouvé | Misé | Gagné |", "|---|---|---|---|---|"]
     lignes += [f"| {nom} | {r['bons']:.2f} | {r['gagnant']:.0%} | {r['mise']:.0f} € | {r['gain']:.0f} € |"
                for nom, r in resultats.items()]
+    # repris par pronostic.py pour l'onglet Turf de l'application
+    (c.DATA / "bilan.json").write_text(json.dumps({
+        "periode": f"Sur {len(tests)} Quinté que le réseau n'avait jamais vus (depuis le {limite}).",
+        "bilan": [{"methode": nom, "bons": f"{r['bons']:.2f}", "mise": round(r["mise"]), "gain": round(r["gain"])}
+                  for nom, r in resultats.items() if nom != "Réseau de neurones"]}, ensure_ascii=False), encoding="utf-8")
     (c.DATA / "reseau_resultats.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
     print("\n".join(lignes))
 
