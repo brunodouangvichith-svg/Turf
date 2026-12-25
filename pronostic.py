@@ -103,7 +103,7 @@ def main() -> None:
     modeles = [r.apprendre(preparees[:-1], g, ordre=True) for g in range(5)]
     chevaux = {int(p["num"]): p for p in du_jour["partants"] if p["statut"] == "PARTANT"}
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
-                  for n in r.choix(modeles, preparees[-1])]
+                  for n in r.choix(modeles, preparees[-1], r.musiques(du_jour["partants"]))]
     ligne = du_jour["courses"][0]
     historique = [x for x in c.charger("partants") if x["date"] < date]
     reunion_meteo = reunion.get("meteo") or {}

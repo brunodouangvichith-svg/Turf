@@ -164,9 +164,24 @@ def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2:
     return poids
 
 
-def choix(modeles, course) -> list:
-    """Les numéros du plus au moins probable d'après la moyenne de plusieurs réseaux."""
-    s = sum(scores(m, course[2]) for m in modeles)
+# Petit bonus demandé par BrunoD : un cheval bien classé récemment (musique sans « 0 ») remonte un peu.
+POIDS_MUSIQUE = 0.1
+
+
+def bonus_musique(musique: str) -> float:
+    """De 0 à 1 sur les 5 dernières courses : 1 pour une victoire, 1/9 pour une 9e place, 0 pour « 0 » ou incident."""
+    r = re.findall(r"([0-9DATR])[a-z]", re.sub(r"\(\d+\)", "", musique or ""))[:5]
+    return sum((10 - int(x)) / 9 for x in r if x in "123456789") / len(r) if r else 0.0
+
+
+def musiques(partants: list) -> dict:
+    return {(p["date"], int(p["num"])): p["musique"] for p in partants if p["statut"] == "PARTANT"}
+
+
+def choix(modeles, course, connues: dict) -> list:
+    """Les numéros du plus au moins probable : moyenne de plusieurs réseaux, plus le bonus de musique."""
+    s = sum(scores(m, course[2]) for m in modeles) / len(modeles)
+    s = s + POIDS_MUSIQUE * s.std() * np.array([bonus_musique(connues.get((course[0], n))) for n in course[1]])
     return [course[1][i] for i in np.argsort(-s)]
 
 
@@ -205,7 +220,9 @@ def evaluer(tests: list, selection, rapports: dict) -> dict:
 
 
 def main() -> None:
-    courses = preparer(c.charger("courses"), c.charger("partants"))
+    partants = c.charger("partants")
+    courses = preparer(c.charger("courses"), partants)
+    connues = musiques(partants)
     if len(courses) < 200:
         raise SystemExit(f"Trop peu de courses exploitables : {len(courses)}")
     limite = (dt.date.fromisoformat(courses[-1][0]) - dt.timedelta(days=365)).isoformat()
@@ -217,8 +234,8 @@ def main() -> None:
     modeles = [apprendre(train, g) for g in range(5)]
     modeles_ordre = [apprendre(train, g, ordre=True) for g in range(5)]
     resultats = {
-        "Réseau de neurones": evaluer(tests, lambda x: choix(modeles, x), rapports),
-        "Réseau, ordre d'arrivée": evaluer(tests, lambda x: choix(modeles_ordre, x), rapports),
+        "Réseau de neurones": evaluer(tests, lambda x: choix(modeles, x, connues), rapports),
+        "Réseau, ordre d'arrivée": evaluer(tests, lambda x: choix(modeles_ordre, x, connues), rapports),
         "Repère : 5 favoris du matin": evaluer(tests, lambda x: [n for _, n in sorted(zip(x[4], x[1]))], rapports),
     }
     hasard = float(np.mean([25 / len(x[1]) for x in tests]))
