@@ -11,6 +11,7 @@ from collections import Counter
 from zoneinfo import ZoneInfo
 
 import collecte as c
+import meteo as m
 import reseau as r
 
 
@@ -32,6 +33,40 @@ def bilan_quinte(historique: list, champ: str, nom: str, associe: str) -> dict:
     proches = Counter(x[associe] for x in lignes if x[associe])
     return {"nom": nom, "courses": len(lignes), "victoires": places.count("1"),
             "top5": sum(a in ("1", "2", "3", "4", "5") for a in places), "avec": [n for n, _ in proches.most_common(3)]}
+
+
+def pluvieux(ciel: str) -> bool:
+    return any(mot in ciel.lower() for mot in ("pluie", "pluvi", "averse", "ondée", "orage", "bruine", "neige"))
+
+
+def conditions(nom: str, historique: list, courses: dict, meteos: dict, du_jour: dict, temps: dict) -> list:
+    """Arrivées dans les 5 d'un cheval, en Quinté, dans des conditions proches de celles du jour.
+
+    « chance » est une estimation prudente : avec peu de courses elle reste proche du hasard (5 / partants),
+    qui compte pour 4 courses fictives. Elle n'a pas été testée comme prévision."""
+    passees = [(courses.get((x["date"], x["reunion"], x["course"])), str(x["arrivee"]))
+               for x in historique if x["nom"] == nom and x["statut"] == "PARTANT"]
+    passees = [(k, a, meteos.get(k["date"])) for k, a in passees if k]
+    distance = int(du_jour["distance"])
+    criteres = [("Tous ses Quinté", lambda k, t: True),
+                (f"À {du_jour['hippodrome'].title()}", lambda k, t: k["hippodrome"] == du_jour["hippodrome"]),
+                (f"Même spécialité, {distance - 200} à {distance + 200} m",
+                 lambda k, t: k["specialite"] == du_jour["specialite"] and abs(int(k["distance"]) - distance) <= 200)]
+    if du_jour.get("terrain"):
+        criteres.append((f"Terrain {du_jour['terrain'].lower()}", lambda k, t: k["terrain"] == du_jour["terrain"]))
+    if temps.get("temperature") is not None:
+        degres, pluie = float(temps["temperature"]), pluvieux(temps.get("ciel", ""))
+        criteres.append((f"{'Pluie' if pluie else 'Sans pluie'}, {degres - 5:.0f} à {degres + 5:.0f} °C",
+                         lambda k, t: bool(t) and t["temperature"] != "" and abs(float(t["temperature"]) - degres) <= 5
+                         and pluvieux(t["ciel"]) == pluie))
+    hasard = 5 / max(int(du_jour["partants"]), 5)
+    sortie = []
+    for libelle, garde in criteres:
+        places = [a for k, a, t in passees if garde(k, t)]
+        top5 = sum(a in ("1", "2", "3", "4", "5") for a in places)
+        sortie.append({"libelle": libelle, "courses": len(places), "dans5": top5,
+                       "chance": round(100 * (top5 + 4 * hasard) / (len(places) + 4)) if places else None})
+    return sortie
 
 
 def fiche(p: dict, historique: list) -> dict:
@@ -71,8 +106,14 @@ def main() -> None:
                   for n in r.choix(modeles, preparees[-1])]
     ligne = du_jour["courses"][0]
     historique = [x for x in c.charger("partants") if x["date"] < date]
+    reunion_meteo = reunion.get("meteo") or {}
+    temps = {"ciel": reunion_meteo.get("nebulositeLibelleCourt", ""), "temperature": reunion_meteo.get("temperature")}
+    passees = {(x["date"], x["reunion"], x["course"]): x for x in c.charger("courses") if x["date"] < date}
+    meteos = m.charger()
     for h in classement:
         h["fiche"] = fiche(chevaux[h["num"]], historique)
+        h["fiche"]["conditions"] = conditions(h["nom"], historique, passees, meteos, ligne, temps)
+        h["fiche"]["hasard"] = round(500 / max(int(ligne["partants"]), 5))
     bilan = c.DATA / "bilan.json"
     sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement,
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
