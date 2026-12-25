@@ -1,6 +1,6 @@
 """Classement du réseau de neurones pour le prochain Quinté+ -> data/turf.json (onglet Turf de l'application).
 
-Prend le Quinté du jour s'il n'est pas parti, sinon celui du lendemain. Le réseau apprend l'ordre d'arrivée
+Prend le Quinté du jour s'il n'est pas parti, sinon celui du lendemain (un push de ce fichier relance le calcul). Le réseau apprend l'ordre d'arrivée
 sur tout l'historique, puis classe les partants. Le bilan affiché vient du test fait par reseau.py.
 """
 import datetime as dt
