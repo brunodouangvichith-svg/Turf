@@ -1,0 +1,56 @@
+name: Comparaison du Quinté avec l'arrivée
+
+on:
+  schedule:
+    - cron: "23 15 * * *"
+    - cron: "11 17 * * *"
+    - cron: "41 20 * * *"
+    - cron: "37 6 * * *"
+  workflow_dispatch:
+  push:
+    paths: ["comparaison.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pronostic
+
+jobs:
+  classement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: python -X utf8 comparaison.py
+      - name: Enregistrer
+        run: |
+          [ -f data/turf.json ] || exit 0
+          git add data/turf.json data/comparaisons.json 2>/dev/null || git add data/turf.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Comparaison du Quinté $(date -u +%Y-%m-%d)"
+          git pull --rebase && git push
+      # Envoi vers l'application : seulement si le secret DONNEES_TOKEN a été ajouté au dépôt.
+      - name: Envoyer à LotoDe-donnees
+        env:
+          TOKEN: ${{ secrets.DONNEES_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] && [ -f data/turf.json ] || exit 0
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/brunodouangvichith-svg/LotoDe-donnees.git" /tmp/donnees
+          mkdir -p /tmp/donnees/historique_site
+          cp data/turf.json /tmp/donnees/historique_site/turf.json
+          cd /tmp/donnees
+          git add historique_site/turf.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Comparaison du Quinté $(date -u +%Y-%m-%d)"
+          git push

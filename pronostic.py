@@ -49,6 +49,13 @@ def main() -> None:
     bilan = c.DATA / "bilan.json"
     sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement,
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
+    # la dernière grille calculée avant le départ est gardée pour la comparaison avec l'arrivée
+    (c.DATA / "pronos").mkdir(exist_ok=True)
+    (c.DATA / "pronos" / f"{date}.json").write_text(
+        json.dumps({"course": sortie["course"], "classement": classement}, ensure_ascii=False), encoding="utf-8")
+    faites = c.DATA / "comparaisons.json"
+    if faites.exists():
+        sortie["comparaisons"] = json.loads(faites.read_text(encoding="utf-8"))
     (c.DATA / "turf.json").write_text(json.dumps(sortie, ensure_ascii=False), encoding="utf-8")
     print(date, ligne["libelle"], [h["num"] for h in classement[:5]])
 

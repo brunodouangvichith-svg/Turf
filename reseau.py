@@ -170,6 +170,24 @@ def choix(modeles, course) -> list:
     return [course[1][i] for i in np.argsort(-s)]
 
 
+def gain_course(s: list, arrivee: list, r: dict) -> float:
+    """Ce qu'auraient rapporté un Tiercé à 1 € et un Quinté+ à 2 € joués dans l'ordre du classement s."""
+    gain = 0.0
+    if s[:3] == arrivee[:3]:
+        gain += r.get("Tiercé Ordre", 0)
+    elif set(s[:3]) == set(arrivee[:3]):
+        gain += r.get("Tiercé Désordre", 0)
+    if s[:5] == arrivee[:5]:
+        gain += 2 * r.get("Quinté+ Ordre", 0)
+    elif set(s[:5]) == set(arrivee[:5]):
+        gain += 2 * r.get("Quinté+ Désordre", 0)
+    elif len(set(s[:5]) & set(arrivee[:4])) == 4:
+        gain += 2 * r.get("Bonus 4sur5", 0)
+    elif set(arrivee[:3]) <= set(s[:5]):
+        gain += 2 * r.get("Bonus 3", 0)
+    return gain
+
+
 def evaluer(tests: list, selection, rapports: dict) -> dict:
     """Bons dans les 5, gagnant trouvé, et bilan d'un Tiercé à 1 € et d'un Quinté+ à 2 € par course."""
     bons, gagnant, mise, gain = [], 0, 0.0, 0.0
@@ -182,18 +200,7 @@ def evaluer(tests: list, selection, rapports: dict) -> dict:
         if not r:
             continue
         mise += 3
-        if s[:3] == arrivee[:3]:
-            gain += r.get("Tiercé Ordre", 0)
-        elif set(s[:3]) == set(arrivee[:3]):
-            gain += r.get("Tiercé Désordre", 0)
-        if s[:5] == arrivee[:5]:
-            gain += 2 * r.get("Quinté+ Ordre", 0)
-        elif set(s[:5]) == set(arrivee[:5]):
-            gain += 2 * r.get("Quinté+ Désordre", 0)
-        elif len(set(s[:5]) & set(arrivee[:4])) == 4:
-            gain += 2 * r.get("Bonus 4sur5", 0)
-        elif set(arrivee[:3]) <= set(s[:5]):
-            gain += 2 * r.get("Bonus 3", 0)
+        gain += gain_course(s, arrivee, r)
     return {"bons": float(np.mean(bons)), "gagnant": gagnant / len(tests), "mise": mise, "gain": gain}
 
 
