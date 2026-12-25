@@ -49,6 +49,10 @@ def main() -> None:
     bilan = c.DATA / "bilan.json"
     sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement,
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
+    meteo = reunion.get("meteo") or {}
+    if meteo:
+        sortie["course"]["meteo"] = {"ciel": meteo.get("nebulositeLibelleCourt", ""), "temperature": meteo.get("temperature"),
+                                     "vent": meteo.get("forceVent"), "direction": meteo.get("directionVent", "")}
     # la dernière grille calculée avant le départ est gardée pour la comparaison avec l'arrivée
     (c.DATA / "pronos").mkdir(exist_ok=True)
     (c.DATA / "pronos" / f"{date}.json").write_text(
