@@ -1,6 +1,7 @@
 """Compare chaque grille d'avant-course (data/pronos/) à l'arrivée officielle du Quinté+.
 
 Écrit data/comparaisons.json (la plus récente d'abord) et le recopie dans data/turf.json pour l'application.
+Relancé à la main par un commit si la tâche planifiée de GitHub tarde.
 """
 import datetime as dt
 import json
