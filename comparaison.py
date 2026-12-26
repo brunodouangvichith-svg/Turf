@@ -30,7 +30,10 @@ def comparer(date: str, prono: dict):
     rang = [h["num"] for h in prono["classement"]]
     grille = rang[:5]
     tierce = "dans l'ordre" if rang[:3] == arrivee[:3] else "dans le désordre" if set(rang[:3]) == set(arrivee[:3]) else ""
-    return {"date": date, "lieu": prono["course"]["lieu"], "nom": prono["course"]["nom"], "grille": grille,
+    cotes = {int(p["num"]): r.nombre(p.get("cote_matin")) for p in lignes["partants"] if p.get("statut") == "PARTANT"}
+    favoris = sorted((n for n in cotes if cotes[n] == cotes[n]), key=cotes.get)[:5]
+    return {"favoris": len(set(favoris) & set(arrivee)) if len(favoris) == 5 else None,
+            "date": date, "lieu": prono["course"]["lieu"], "nom": prono["course"]["nom"], "grille": grille,
             "arrivee": [{"num": n, "nom": noms.get(n, ""), "choix": rang.index(n) + 1 if n in rang else 0} for n in arrivee],
             "bons": len(set(grille) & set(arrivee)), "tierce": tierce,
             "gain": round(r.gain_course(rang, arrivee, rapports), 2), "mise": 3}

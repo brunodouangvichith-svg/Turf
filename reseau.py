@@ -246,7 +246,11 @@ def main() -> None:
     lignes += [f"| {nom} | {r['bons']:.2f} | {r['gagnant']:.0%} | {r['mise']:.0f} € | {r['gain']:.0f} € |"
                for nom, r in resultats.items()]
     # repris par pronostic.py pour l'onglet Turf de l'application
-    (c.DATA / "bilan.json").write_text(json.dumps({
+    # les 10 dernières courses de test, une par une, pour le graphique de l'application
+    bons = lambda s, x: len(set(s[:5]) & set(x[3][:5]))
+    recentes = [{"date": x[0], "reseau": bons(choix(modeles_ordre, x, connues), x),
+                 "favoris": bons([n for _, n in sorted(zip(x[4], x[1]))], x)} for x in tests[-10:]]
+    (c.DATA / "bilan.json").write_text(json.dumps({"recentes": recentes,
         "periode": f"Sur {len(tests)} Quinté que le réseau n'avait jamais vus (depuis le {limite}).",
         "bilan": [{"methode": nom, "bons": f"{r['bons']:.2f}", "mise": round(r["mise"]), "gain": round(r["gain"])}
                   for nom, r in resultats.items() if nom != "Réseau de neurones"]}, ensure_ascii=False), encoding="utf-8")
