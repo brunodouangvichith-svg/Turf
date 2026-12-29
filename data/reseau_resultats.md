@@ -9,7 +9,7 @@ Poids du mélange : réseau 0.00, cotes 1.27.
 | Réseau de neurones | 2.61 | 24% | 1092 € | 373 € |
 | Réseau, ordre d'arrivée | 2.61 | 26% | 1092 € | 347 € |
 | Repère : 5 favoris du matin | 2.66 | 27% | 1092 € | 361 € |
-| Mélange réseau + cotes | 2.65 | 27% | 1092 € | 354 € |
+| Mélange réseau + cotes | 2.65 | 27% | 1092 € | 353 € |
 
 ## Mise de Kelly au tiers, Simple Gagnant (à blanc)
 

@@ -278,7 +278,7 @@ def simuler_kelly(tests: list, probas, finales: dict) -> dict:
 
 # Réglages demandés par BrunoD (29/12/2026) : la cote du matin pèse un peu moins, les gains en carrière
 # comptent directement dans le classement (les gains de l'année, seulement à travers le réseau).
-PART_COTE = 0.85
+PART_COTE = 0.8
 POIDS_CARRIERE = 0.1
 
 
