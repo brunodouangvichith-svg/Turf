@@ -10,6 +10,7 @@ import time
 from collections import Counter
 from zoneinfo import ZoneInfo
 
+import agent_g2 as ag
 import collecte as c
 import meteo as m
 import reseau as r
@@ -107,7 +108,15 @@ def main() -> None:
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
                   for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]),
                                             r.carrieres(du_jour["partants"]))]
-    g2 = r.grille2(modeles, preparees[-1], r.musiques(du_jour["partants"]), r.carrieres(du_jour["partants"]))
+    # L'agent apprend d'abord des courses courues depuis son dernier passage.
+    try:
+        etat = json.loads((c.DATA / "turf.json").read_text(encoding="utf-8"))["agent_g2"]
+    except (OSError, KeyError, ValueError):
+        etat = ag.depart("2026-12-28")
+    etat = ag.rejouer(etat, modeles, preparees[:-1], r.musiques(partants), r.carrieres(partants))
+    print("Agent grille 2 :", etat)
+    g2 = r.grille2(modeles, preparees[-1], r.musiques(du_jour["partants"]), r.carrieres(du_jour["partants"]),
+                   etat["parts"])
     print("Grille 2 :", g2[:5] if g2 else "en attente des cotes")
     p = r.proba_melange(modeles, poids, preparees[-1])
     mise = None if p is None else r.mise_kelly(p, preparees[-1][1], preparees[-1][4])
@@ -125,7 +134,7 @@ def main() -> None:
         h["fiche"]["conditions"] = conditions(h["nom"], historique, passees, meteos, ligne, temps)
         h["fiche"]["hasard"] = round(500 / max(int(ligne["partants"]), 5))
     bilan = c.DATA / "bilan.json"
-    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement, "mise_kelly": mise, "grille2": g2[:5] if g2 else [],
+    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement, "mise_kelly": mise, "grille2": g2[:5] if g2 else [], "agent_g2": etat,
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
     meteo = reunion.get("meteo") or {}
     if meteo:

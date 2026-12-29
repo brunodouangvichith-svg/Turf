@@ -313,8 +313,8 @@ def reduit(v) -> np.ndarray:
     return (v - v.mean()) / e if e > 1e-9 else v * 0
 
 
-def grille2(modeles, course, connues: dict, gains: dict) -> list:
-    """Le classement de la grille 2, ou None tant que les cotes du matin ne sont pas connues."""
+def termes_g2(modeles, course, connues: dict, gains: dict):
+    """Chaque critère ramené à la même échelle pour les partants ; None tant que les cotes ne sont pas connues."""
     pub = public(course[4])
     if pub is None:
         return None
@@ -327,8 +327,18 @@ def grille2(modeles, course, connues: dict, gains: dict) -> list:
         for k in colonnes:
             vu[:, k], vu[:, n + k] = x[:, k], x[:, n + k]
         termes[nom] = sum(scores(m, vu) for m in modeles) / len(modeles)
-    s = sum(part * reduit(termes[nom]) for nom, part in PARTS_G2.items())
+    return {k: reduit(v) for k, v in termes.items()}
+
+
+def classer(parts: dict, termes: dict, nums: list) -> list:
+    s = sum(part * termes[nom] for nom, part in parts.items())
     return [nums[i] for i in np.argsort(-s)]
+
+
+def grille2(modeles, course, connues: dict, gains: dict, parts: dict = None) -> list:
+    """Le classement de la grille 2, ou None tant que les cotes du matin ne sont pas connues."""
+    termes = termes_g2(modeles, course, connues, gains)
+    return None if termes is None else classer(parts or PARTS_G2, termes, course[1])
 
 
 def gain_course(s: list, arrivee: list, r: dict) -> float:
