@@ -32,7 +32,12 @@ def comparer(date: str, prono: dict):
     tierce = "dans l'ordre" if rang[:3] == arrivee[:3] else "dans le désordre" if set(rang[:3]) == set(arrivee[:3]) else ""
     cotes = {int(p["num"]): r.nombre(p.get("cote_matin")) for p in lignes["partants"] if p.get("statut") == "PARTANT"}
     favoris = sorted((n for n in cotes if cotes[n] == cotes[n]), key=cotes.get)[:5]
-    return {"favoris": len(set(favoris) & set(arrivee)) if len(favoris) == 5 else None,
+    mise = prono.get("mise_kelly")
+    if mise:  # paiement à la cote finale, pour 100 € de capital
+        finale = next((r.nombre(p.get("cote_finale"), 0) for p in lignes["partants"] if int(p["num"]) == mise["num"]), 0)
+        mise = {**mise, "gagne": mise["num"] == arrivee[0],
+                "resultat_pour_100": round(100 * mise["part"] * ((finale - 1) if mise["num"] == arrivee[0] else -1), 2)}
+    return {"mise_kelly": mise, "favoris": len(set(favoris) & set(arrivee)) if len(favoris) == 5 else None,
             "date": date, "lieu": prono["course"]["lieu"], "nom": prono["course"]["nom"], "grille": grille,
             "arrivee": [{"num": n, "nom": noms.get(n, ""), "choix": rang.index(n) + 1 if n in rang else 0} for n in arrivee],
             "bons": len(set(grille) & set(arrivee)), "tierce": tierce,

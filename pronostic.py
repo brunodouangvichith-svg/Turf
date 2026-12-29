@@ -106,6 +106,11 @@ def main() -> None:
     chevaux = {int(p["num"]): p for p in du_jour["partants"] if p["statut"] == "PARTANT"}
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
                   for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]))]
+    p = r.proba_melange(modeles, poids, preparees[-1])
+    mise = None if p is None else r.mise_kelly(p, preparees[-1][1], preparees[-1][4])
+    if mise:
+        mise["nom"] = chevaux[mise["num"]]["nom"]
+    print("Mise de Kelly à blanc :", mise or "aucune")
     ligne = du_jour["courses"][0]
     historique = [x for x in c.charger("partants") if x["date"] < date]
     reunion_meteo = reunion.get("meteo") or {}
@@ -117,7 +122,7 @@ def main() -> None:
         h["fiche"]["conditions"] = conditions(h["nom"], historique, passees, meteos, ligne, temps)
         h["fiche"]["hasard"] = round(500 / max(int(ligne["partants"]), 5))
     bilan = c.DATA / "bilan.json"
-    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement,
+    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement, "mise_kelly": mise,
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
     meteo = reunion.get("meteo") or {}
     if meteo:
@@ -126,7 +131,7 @@ def main() -> None:
     # la dernière grille calculée avant le départ est gardée pour la comparaison avec l'arrivée
     (c.DATA / "pronos").mkdir(exist_ok=True)
     (c.DATA / "pronos" / f"{date}.json").write_text(
-        json.dumps({"course": sortie["course"], "classement": classement}, ensure_ascii=False), encoding="utf-8")
+        json.dumps({"course": sortie["course"], "classement": classement, "mise_kelly": mise}, ensure_ascii=False), encoding="utf-8")
     faites = c.DATA / "comparaisons.json"
     if faites.exists():
         sortie["comparaisons"] = json.loads(faites.read_text(encoding="utf-8"))

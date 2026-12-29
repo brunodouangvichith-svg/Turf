@@ -10,3 +10,7 @@ Poids du mélange : réseau 0.00, cotes 1.26.
 | Réseau, ordre d'arrivée | 2.61 | 25% | 1092 € | 337 € |
 | Repère : 5 favoris du matin | 2.67 | 27% | 1092 € | 361 € |
 | Mélange réseau + cotes | 2.65 | 27% | 1092 € | 332 € |
+
+## Mise de Kelly au tiers, Simple Gagnant (à blanc)
+
+Courses jouées : 288 sur 364, gagnées : 82. Capital de 100 € devenu 95.7 €. À 1 € par pari : 288 € misés, 267.2 € rendus.

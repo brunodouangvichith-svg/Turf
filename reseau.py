@@ -235,6 +235,47 @@ def poids_melange(courses: list, bloc: int = 92) -> np.ndarray:
     return ajuster(predites, publics, jugees)
 
 
+# Kelly réduit au tiers (méthode de Benter). Mise à blanc : aucun pari n'est passé.
+FRACTION_KELLY = 1 / 3
+
+
+def proba_melange(modeles, w: np.ndarray, course):
+    """Probabilités de victoire du mélange, sans le bonus de musique ; None sans les cotes."""
+    pm, pub = proba(sum(scores(m, course[2]) for m in modeles) / len(modeles)), public(course[4])
+    return None if pub is None else proba(w[0] * np.log(pm) + w[1] * np.log(pub))
+
+
+def mise_kelly(p: np.ndarray, nums: list, cotes: list):
+    """Le cheval au plus grand avantage (probabilité x cote - 1) et la part du capital ; None sans avantage.
+
+    Un seul cheval par course, en Simple Gagnant : plus prudent que de répartir sur plusieurs."""
+    paris = [(p[i] * k - 1, i) for i, k in enumerate(cotes) if 1 < k < 900]
+    if not paris or max(paris)[0] <= 0:
+        return None
+    avantage, i = max(paris)
+    return {"num": nums[i], "probabilite": round(float(p[i]), 3), "cote": cotes[i], "avantage": round(float(avantage), 3),
+            "part": round(float(FRACTION_KELLY * avantage / (cotes[i] - 1)), 4)}
+
+
+def simuler_kelly(tests: list, probas, finales: dict) -> dict:
+    """Décision sur la cote du matin, paiement à la cote finale (celle que verse réellement le PMU)."""
+    capital, joues, gagnes, mise, gain = 100.0, 0, 0, 0.0, 0.0
+    for x in tests:
+        p = probas(x)
+        m = None if p is None else mise_kelly(p, x[1], x[4])
+        finale = m and finales.get((x[0], m["num"]))
+        if not finale:
+            continue
+        joues += 1
+        somme = capital * m["part"]
+        gagne = m["num"] == x[3][0]
+        gagnes += gagne
+        capital += somme * (finale - 1) if gagne else -somme
+        mise += 1
+        gain += finale if gagne else 0
+    return {"courses": len(tests), "joues": joues, "gagnes": gagnes, "capital": capital, "mise": mise, "gain": gain}
+
+
 def choix_melange(modeles, w: np.ndarray, course, connues: dict) -> list:
     """Classement réseau + cotes, avec le bonus de musique. Sans les cotes, le réseau seul."""
     pm, pub = proba(sum(scores(m, course[2]) for m in modeles) / len(modeles)), public(course[4])
@@ -302,6 +343,8 @@ def main() -> None:
     par_date = {x[0]: x for x in sans}
     melange = lambda x: choix_melange(modeles_sans, w, par_date[x[0]], connues)
     resultats["Mélange réseau + cotes"] = evaluer(tests, melange, rapports)
+    finales = {(p["date"], int(p["num"])): nombre(p["cote_finale"], 0) for p in partants if p["statut"] == "PARTANT"}
+    k = simuler_kelly(tests, lambda x: proba_melange(modeles_sans, w, par_date[x[0]]), finales)
     hasard = float(np.mean([25 / len(x[1]) for x in tests]))
     lignes = ["# Réseau de neurones : test sur 12 mois jamais vus", "",
               f"Entraînement : {len(train)} courses. Test : {len(tests)} courses après le {limite}. "
@@ -319,6 +362,9 @@ def main() -> None:
         "periode": f"Sur {len(tests)} Quinté que le réseau n'avait jamais vus (depuis le {limite}).",
         "bilan": [{"methode": nom, "bons": f"{r['bons']:.2f}", "mise": round(r["mise"]), "gain": round(r["gain"])}
                   for nom, r in resultats.items() if nom != "Réseau de neurones"]}, ensure_ascii=False), encoding="utf-8")
+    lignes += ["", "## Mise de Kelly au tiers, Simple Gagnant (à blanc)", "",
+               f"Courses jouées : {k['joues']} sur {k['courses']}, gagnées : {k['gagnes']}. "
+               f"Capital de 100 € devenu {k['capital']:.1f} €. À 1 € par pari : {k['mise']:.0f} € misés, {k['gain']:.1f} € rendus."]
     (c.DATA / "reseau_resultats.md").write_text("\n".join(lignes) + "\n", encoding="utf-8")
     print("\n".join(lignes))
 
