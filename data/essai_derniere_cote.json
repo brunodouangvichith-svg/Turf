@@ -1,0 +1,13 @@
+[
+ {
+  "date": "2026-12-29",
+  "minutes_avant": 5,
+  "pari": {
+   "num": 5,
+   "probabilite": 0.499,
+   "cote": 2.1,
+   "avantage": 0.049,
+   "part": 0.0148
+  }
+ }
+]
