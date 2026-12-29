@@ -107,6 +107,8 @@ def main() -> None:
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
                   for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]),
                                             r.carrieres(du_jour["partants"]))]
+    g2 = r.grille2(modeles, preparees[-1], r.musiques(du_jour["partants"]), r.carrieres(du_jour["partants"]))
+    print("Grille 2 :", g2[:5] if g2 else "en attente des cotes")
     p = r.proba_melange(modeles, poids, preparees[-1])
     mise = None if p is None else r.mise_kelly(p, preparees[-1][1], preparees[-1][4])
     if mise:
@@ -123,7 +125,7 @@ def main() -> None:
         h["fiche"]["conditions"] = conditions(h["nom"], historique, passees, meteos, ligne, temps)
         h["fiche"]["hasard"] = round(500 / max(int(ligne["partants"]), 5))
     bilan = c.DATA / "bilan.json"
-    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement, "mise_kelly": mise,
+    sortie = {"course": {"date": date, "lieu": ligne["hippodrome"], "nom": ligne["libelle"]}, "classement": classement, "mise_kelly": mise, "grille2": g2[:5] if g2 else [],
               **(json.loads(bilan.read_text(encoding="utf-8")) if bilan.exists() else {})}
     meteo = reunion.get("meteo") or {}
     if meteo:

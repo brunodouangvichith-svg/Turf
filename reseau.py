@@ -300,6 +300,37 @@ def choix_melange(modeles, w: np.ndarray, course, connues: dict, gains: dict) ->
     return [course[1][i] for i in np.argsort(-s)]
 
 
+# Grille 2 : parts réelles choisies par BrunoD (29/12/2026). Chaque critère est ramené à la même échelle dans la
+# course (moyenne 0, écart 1), puis pondéré. Les colonnes sont celles de preparer(). Sans les cotes : pas de grille.
+PARTS_G2 = {"cote": 90, "carriere": 3.5, "musique": 1.5, "cheval": 2, "hommes": 1.5, "course": 0.8, "forme": 0.7}
+GROUPES_G2 = {"cheval": (0, 5, 6, 7, 8, 12, 13, 14, 15, 16), "hommes": (17, 18), "course": (1, 2, 3),
+              "forme": (9, 10, 11, 19, 20, 21, 22)}
+
+
+def reduit(v) -> np.ndarray:
+    v = np.asarray(v, float)
+    e = v.std()
+    return (v - v.mean()) / e if e > 1e-9 else v * 0
+
+
+def grille2(modeles, course, connues: dict, gains: dict) -> list:
+    """Le classement de la grille 2, ou None tant que les cotes du matin ne sont pas connues."""
+    pub = public(course[4])
+    if pub is None:
+        return None
+    date, nums, x = course[0], course[1], course[2]
+    termes = {"cote": np.log(pub), "carriere": np.log1p([max(gains.get((date, n), 0), 0) for n in nums]),
+              "musique": [bonus_musique(connues.get((date, n))) for n in nums]}
+    n = x.shape[1] // 2
+    for nom, colonnes in GROUPES_G2.items():  # le réseau ne voit que les critères du groupe
+        vu = np.zeros_like(x)
+        for k in colonnes:
+            vu[:, k], vu[:, n + k] = x[:, k], x[:, n + k]
+        termes[nom] = sum(scores(m, vu) for m in modeles) / len(modeles)
+    s = sum(part * reduit(termes[nom]) for nom, part in PARTS_G2.items())
+    return [nums[i] for i in np.argsort(-s)]
+
+
 def gain_course(s: list, arrivee: list, r: dict) -> float:
     """Ce qu'auraient rapporté un Tiercé à 1 € et un Quinté+ à 2 € joués dans l'ordre du classement s."""
     gain = 0.0
@@ -360,6 +391,8 @@ def main() -> None:
     gains = carrieres(partants)
     melange = lambda x: choix_melange(modeles_sans, w, par_date[x[0]], connues, gains)
     resultats["Mélange réseau + cotes"] = evaluer(tests, melange, rapports)
+    resultats["Grille 2 (parts choisies)"] = evaluer(tests, lambda x: grille2(modeles_sans, par_date[x[0]], connues, gains)
+                                             or melange(x), rapports)
     finales = {(p["date"], int(p["num"])): nombre(p["cote_finale"], 0) for p in partants if p["statut"] == "PARTANT"}
     k = simuler_kelly(tests, lambda x: proba_melange(modeles_sans, w, par_date[x[0]]), finales)
     hasard = float(np.mean([25 / len(x[1]) for x in tests]))
