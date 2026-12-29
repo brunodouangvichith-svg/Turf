@@ -1,6 +1,6 @@
-"""Contrôle de fuite, du 25/12/2026 au 07/01/2027 : les données relevées après une course contiennent-elles son résultat ?
+"""Contrôle de fuite, à partir du 25/12/2026 : les données relevées après une course contiennent-elles son résultat ?
 
-Chaque matin, les partants du Quinté du jour sont enregistrés AVANT le départ (data/avant_course/).
+Plusieurs fois avant le départ (le dernier relevé est gardé), les partants du Quinté du jour sont enregistrés AVANT le départ (data/avant_course/).
 Ils sont ensuite comparés à data/partants.csv, relevé après la course -> data/verification.md.
 """
 import datetime as dt
@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import collecte as c
 
 DOSSIER = c.DATA / "avant_course"
-DEBUT, FIN = "2026-12-25", "2027-01-07"
+DEBUT, FIN = "2026-12-25", "2027-12-31"
 # Ne doivent pas changer entre avant et après ; les cotes, elles, bougent jusqu'au départ.
 STABLES = "musique courses victoires places gains_carriere gains_annee valeur poids deferre".split()
 COTES = ["cote_matin", "cote_finale"]
@@ -22,7 +22,7 @@ def relever() -> None:
     jour = dt.datetime.now(ZoneInfo("Europe/Paris")).date()
     date = jour.isoformat()
     fichier = DOSSIER / f"{date}.json"
-    if not DEBUT <= date <= FIN or fichier.exists():
+    if not DEBUT <= date <= FIN:
         return
     code = jour.strftime("%d%m%Y")
     programme = c.lire(code)
