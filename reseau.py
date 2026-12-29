@@ -166,7 +166,7 @@ def apprendre(courses: list, graine: int, epoques: int = 60, cache: int = 8, l2:
 
 
 # Petit bonus demandé par BrunoD : un cheval bien classé récemment (musique sans « 0 ») remonte un peu.
-POIDS_MUSIQUE = 0.1
+POIDS_MUSIQUE = 0.07  # « forme récente » : 0,1 auparavant, un peu réduit à la demande de BrunoD (29/12/2026)
 
 
 def bonus_musique(musique: str) -> float:
@@ -276,11 +276,27 @@ def simuler_kelly(tests: list, probas, finales: dict) -> dict:
     return {"courses": len(tests), "joues": joues, "gagnes": gagnes, "capital": capital, "mise": mise, "gain": gain}
 
 
-def choix_melange(modeles, w: np.ndarray, course, connues: dict) -> list:
-    """Classement réseau + cotes, avec le bonus de musique. Sans les cotes, le réseau seul."""
+# Réglages demandés par BrunoD (29/12/2026) : la cote du matin pèse un peu moins, les gains en carrière
+# comptent directement dans le classement (les gains de l'année, seulement à travers le réseau).
+PART_COTE = 0.85
+POIDS_CARRIERE = 0.1
+
+
+def carrieres(partants: list) -> dict:
+    return {(p["date"], int(p["num"])): nombre(p["gains_carriere"], 0) for p in partants if p["statut"] == "PARTANT"}
+
+
+def choix_melange(modeles, w: np.ndarray, course, connues: dict, gains: dict) -> list:
+    """Classement réseau + cotes, avec les bonus de musique et de gains. Sans les cotes, le réseau seul."""
     pm, pub = proba(sum(scores(m, course[2]) for m in modeles) / len(modeles)), public(course[4])
     s = np.log(pm) if pub is None else w[0] * np.log(pm) + w[1] * np.log(pub)
-    s = s + POIDS_MUSIQUE * s.std() * np.array([bonus_musique(connues.get((course[0], n))) for n in course[1]])
+    ecart = s.std()  # mesuré avant la réduction, pour que les bonus gardent leur taille
+    if pub is not None:
+        s = w[0] * np.log(pm) + PART_COTE * w[1] * np.log(pub)
+    g = np.log1p([max(gains.get((course[0], n), 0), 0) for n in course[1]])
+    g = (g - g.min()) / (g.max() - g.min()) if g.max() > g.min() else g * 0  # de 0 à 1 dans la course
+    musique = np.array([bonus_musique(connues.get((course[0], n))) for n in course[1]])
+    s = s + ecart * (POIDS_MUSIQUE * musique + POIDS_CARRIERE * g)
     return [course[1][i] for i in np.argsort(-s)]
 
 
@@ -341,7 +357,8 @@ def main() -> None:
     w = poids_melange(sans[:len(train)])
     modeles_sans = [apprendre(sans[:len(train)], g, ordre=True) for g in range(5)]
     par_date = {x[0]: x for x in sans}
-    melange = lambda x: choix_melange(modeles_sans, w, par_date[x[0]], connues)
+    gains = carrieres(partants)
+    melange = lambda x: choix_melange(modeles_sans, w, par_date[x[0]], connues, gains)
     resultats["Mélange réseau + cotes"] = evaluer(tests, melange, rapports)
     finales = {(p["date"], int(p["num"])): nombre(p["cote_finale"], 0) for p in partants if p["statut"] == "PARTANT"}
     k = simuler_kelly(tests, lambda x: proba_melange(modeles_sans, w, par_date[x[0]]), finales)

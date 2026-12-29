@@ -105,7 +105,8 @@ def main() -> None:
     print("Poids du mélange (réseau, cotes) :", poids.round(2))
     chevaux = {int(p["num"]): p for p in du_jour["partants"] if p["statut"] == "PARTANT"}
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
-                  for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]))]
+                  for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]),
+                                            r.carrieres(du_jour["partants"]))]
     p = r.proba_melange(modeles, poids, preparees[-1])
     mise = None if p is None else r.mise_kelly(p, preparees[-1][1], preparees[-1][4])
     if mise:
