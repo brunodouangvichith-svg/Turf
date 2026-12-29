@@ -2,7 +2,8 @@
 
 Il note chaque partant, les notes sont mises en concurrence au sein d'une course (softmax),
 et il apprend à placer les 5 premiers en tête. Entraîné sur le passé, jugé sur les 12 derniers mois.
-La cote du matin est une entrée ; la cote finale, connue trop tard, n'est pas utilisée.
+Classement publié (méthode de Benter) : un réseau qui ne voit pas la cote, puis mélangé à la cote du matin
+avec deux poids appris sur des courses que le réseau n'avait pas vues. La cote finale n'est pas utilisée.
 """
 import datetime as dt
 import json
@@ -55,7 +56,7 @@ def aptitude(vus: list, course: dict) -> list:
             part([ok for _, _, t, ok in vus if terrain and t == terrain])]
 
 
-def preparer(courses: list, partants: list, a_venir: str = "") -> list:
+def preparer(courses: list, partants: list, a_venir: str = "", exclus: set = frozenset()) -> list:
     """Une entrée par course, dans l'ordre chronologique : (date, numéros, matrice, arrivée, cotes)."""
     par_date = defaultdict(list)
     for p in partants:
@@ -91,7 +92,7 @@ def preparer(courses: list, partants: list, a_venir: str = "") -> list:
                 f[role] = (places + 1.5) / (total + 5)
             f["forme_discipline"] = forme_discipline(p["musique"], course)
             f["repos"], f["apt_distance"], f["apt_terrain"] = aptitude(chevaux_vus[p["nom"]], course)
-            lignes.append([np.nan if k in EXCLUS else float(v) for k, v in f.items()])
+            lignes.append([np.nan if k in EXCLUS or k in exclus else float(v) for k, v in f.items()])
         x = np.array(lignes)
         # chaque critère est exprimé par rapport aux autres partants de la même course
         connu = ~np.isnan(x)
@@ -185,6 +186,63 @@ def choix(modeles, course, connues: dict) -> list:
     return [course[1][i] for i in np.argsort(-s)]
 
 
+def proba(s: np.ndarray) -> np.ndarray:
+    p = np.exp(s - s.max())
+    return p / p.sum()
+
+
+def public(cotes: list):
+    """Probabilités des parieurs (1 / cote) ; None si moins de la moitié des cotes sont connues."""
+    q = np.array([1 / k if 0 < k < 900 else np.nan for k in cotes])
+    if np.isnan(q).mean() > 0.5:
+        return None
+    q = np.where(np.isnan(q), np.nanmin(q), q)
+    return q / q.sum()
+
+
+def ajuster(reseaux: list, publics: list, courses: list) -> np.ndarray:
+    """Poids (réseau, public) qui donnent la plus forte probabilité aux vrais gagnants. Jamais négatifs."""
+    def newton(colonnes):
+        w = np.zeros(len(colonnes))
+        for _ in range(50):
+            g, H = np.zeros(len(w)), np.zeros((len(w), len(w)))
+            for a, b, x in zip(reseaux, publics, courses):
+                if b is None or x[3][0] not in x[1]:
+                    continue
+                F = np.log(np.c_[a, b])[:, colonnes]
+                p = proba(F @ w)
+                m = p @ F
+                g += F[x[1].index(x[3][0])] - m
+                H += (F * p[:, None]).T @ F - np.outer(m, m)
+            w += np.linalg.solve(H + 1e-8 * np.eye(len(w)), g)
+        return w
+
+    w = newton([0, 1])
+    if w[0] < 0:  # un réseau qui n'apporte rien pèse 0, il ne joue pas à l'envers
+        return np.array([0.0, newton([1])[0]])
+    return np.array([w[0], max(w[1], 0.0)])
+
+
+def poids_melange(courses: list, bloc: int = 92) -> np.ndarray:
+    """Walk-forward sur la seconde moitié de courses préparées SANS la cote, puis ajustement des deux poids."""
+    predites, publics, jugees = [], [], []
+    for debut in range(len(courses) // 2, len(courses), bloc):
+        modeles = [apprendre(courses[:debut], g, ordre=True) for g in range(5)]
+        for x in courses[debut:debut + bloc]:
+            predites.append(proba(sum(scores(m, x[2]) for m in modeles) / 5))
+            publics.append(public(x[4]))
+            jugees.append(x)
+    return ajuster(predites, publics, jugees)
+
+
+def choix_melange(modeles, w: np.ndarray, course, connues: dict) -> list:
+    """Classement réseau + cotes, avec le bonus de musique. Sans les cotes, le réseau seul."""
+    pm, pub = proba(sum(scores(m, course[2]) for m in modeles) / len(modeles)), public(course[4])
+    s = np.log(pm) if pub is None else w[0] * np.log(pm) + w[1] * np.log(pub)
+    s = s + POIDS_MUSIQUE * s.std() * np.array([bonus_musique(connues.get((course[0], n))) for n in course[1]])
+    return [course[1][i] for i in np.argsort(-s)]
+
+
 def gain_course(s: list, arrivee: list, r: dict) -> float:
     """Ce qu'auraient rapporté un Tiercé à 1 € et un Quinté+ à 2 € joués dans l'ordre du classement s."""
     gain = 0.0
@@ -238,17 +296,24 @@ def main() -> None:
         "Réseau, ordre d'arrivée": evaluer(tests, lambda x: choix(modeles_ordre, x, connues), rapports),
         "Repère : 5 favoris du matin": evaluer(tests, lambda x: [n for _, n in sorted(zip(x[4], x[1]))], rapports),
     }
+    sans = preparer(c.charger("courses"), partants, exclus={"cote_matin"})
+    w = poids_melange(sans[:len(train)])
+    modeles_sans = [apprendre(sans[:len(train)], g, ordre=True) for g in range(5)]
+    par_date = {x[0]: x for x in sans}
+    melange = lambda x: choix_melange(modeles_sans, w, par_date[x[0]], connues)
+    resultats["Mélange réseau + cotes"] = evaluer(tests, melange, rapports)
     hasard = float(np.mean([25 / len(x[1]) for x in tests]))
     lignes = ["# Réseau de neurones : test sur 12 mois jamais vus", "",
               f"Entraînement : {len(train)} courses. Test : {len(tests)} courses après le {limite}. "
               f"Au hasard : {hasard:.2f} bons sur 5.", "",
               "| Méthode | Bons sur 5 | Gagnant trouvé | Misé | Gagné |", "|---|---|---|---|---|"]
+    lignes[3:3] = ["", f"Poids du mélange : réseau {w[0]:.2f}, cotes {w[1]:.2f}."]
     lignes += [f"| {nom} | {r['bons']:.2f} | {r['gagnant']:.0%} | {r['mise']:.0f} € | {r['gain']:.0f} € |"
                for nom, r in resultats.items()]
     # repris par pronostic.py pour l'onglet Turf de l'application
     # les 10 dernières courses de test, une par une, pour le graphique de l'application
     bons = lambda s, x: len(set(s[:5]) & set(x[3][:5]))
-    recentes = [{"date": x[0], "reseau": bons(choix(modeles_ordre, x, connues), x),
+    recentes = [{"date": x[0], "reseau": bons(melange(x), x),
                  "favoris": bons([n for _, n in sorted(zip(x[4], x[1]))], x)} for x in tests[-10:]]
     (c.DATA / "bilan.json").write_text(json.dumps({"recentes": recentes,
         "periode": f"Sur {len(tests)} Quinté que le réseau n'avait jamais vus (depuis le {limite}).",

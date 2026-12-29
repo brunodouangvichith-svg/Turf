@@ -1,4 +1,4 @@
-"""Classement du réseau de neurones pour le prochain Quinté+ -> data/turf.json (onglet Turf de l'application).
+"""Classement réseau de neurones + cotes pour le prochain Quinté+ -> data/turf.json (onglet Turf de l'application).
 
 Prend le Quinté du jour s'il n'est pas parti, sinon celui du lendemain (un push de ce fichier relance le calcul). Le réseau apprend l'ordre d'arrivée
 sur tout l'historique, puis classe les partants. Le bilan affiché vient du test fait par reseau.py.
@@ -96,14 +96,16 @@ def main() -> None:
     du_jour = c.extraire(date, reunion, course, participants, [])
     courses = [x for x in c.charger("courses") if x["date"] < date] + du_jour["courses"]
     partants = [x for x in c.charger("partants") if x["date"] < date] + du_jour["partants"]
-    preparees = r.preparer(courses, partants, a_venir=date)
+    preparees = r.preparer(courses, partants, a_venir=date, exclus={"cote_matin"})
     if not preparees or preparees[-1][0] != date:
         print(date, ": pas assez de partants")
         return
     modeles = [r.apprendre(preparees[:-1], g, ordre=True) for g in range(5)]
+    poids = r.poids_melange(preparees[:-1])
+    print("Poids du mélange (réseau, cotes) :", poids.round(2))
     chevaux = {int(p["num"]): p for p in du_jour["partants"] if p["statut"] == "PARTANT"}
     classement = [{"num": n, "nom": chevaux[n]["nom"], "cote": chevaux[n]["cote_matin"]}
-                  for n in r.choix(modeles, preparees[-1], r.musiques(du_jour["partants"]))]
+                  for n in r.choix_melange(modeles, poids, preparees[-1], r.musiques(du_jour["partants"]))]
     ligne = du_jour["courses"][0]
     historique = [x for x in c.charger("partants") if x["date"] < date]
     reunion_meteo = reunion.get("meteo") or {}
