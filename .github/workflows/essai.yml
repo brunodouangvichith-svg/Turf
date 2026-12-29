@@ -1,0 +1,41 @@
+name: Essai à la dernière cote
+
+# Le travail attend jusqu'à 6 minutes avant le départ. Plusieurs lancements, car GitHub peut les retarder.
+on:
+  schedule:
+    - cron: "3 7 * * *"
+    - cron: "33 9 * * *"
+    - cron: "17 12 * * *"
+    - cron: "47 15 * * *"
+  workflow_dispatch:
+  push:
+    paths: ["essai.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: essai
+
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - run: python -X utf8 essai.py
+      - name: Enregistrer
+        run: |
+          [ -f data/essai_derniere_cote.json ] || exit 0
+          git add data/essai_derniere_cote.json data/essai_derniere_cote.md
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Essai à la dernière cote $(date -u +%Y-%m-%d)"
+          git pull --rebase && git push
