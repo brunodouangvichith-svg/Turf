@@ -113,6 +113,8 @@ def main() -> None:
         etat = json.loads((c.DATA / "turf.json").read_text(encoding="utf-8"))["agent_g2"]
     except (OSError, KeyError, ValueError):
         etat = ag.depart("2026-12-28")
+    if etat.get("base") != r.PARTS_G2:  # BrunoD a changé les parts : l'agent repart de ses nouveaux chiffres.
+        etat = ag.depart("2026-12-28")
     etat = ag.rejouer(etat, modeles, preparees[:-1], r.musiques(partants), r.carrieres(partants))
     print("Agent grille 2 :", etat)
     g2 = r.grille2(modeles, preparees[-1], r.musiques(du_jour["partants"]), r.carrieres(du_jour["partants"]),

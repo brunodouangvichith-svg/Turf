@@ -14,7 +14,7 @@ PART_MIN = 0.2  # aucun critère ne disparaît (en %)
 
 
 def depart(date: str) -> dict:
-    return {"parts": dict(r.PARTS_G2), "jusqu_au": date, "courses": 0, "ajustements": 0}
+    return {"parts": dict(r.PARTS_G2), "base": dict(r.PARTS_G2), "jusqu_au": date, "courses": 0, "ajustements": 0}
 
 
 def apprendre(parts: dict, termes: dict, nums: list, arrivee: list):
@@ -42,6 +42,6 @@ def rejouer(etat: dict, modeles, courses: list, connues: dict, gains: dict) -> d
         if termes is None:
             continue
         parts, _, ajuste = apprendre(etat["parts"], termes, x[1], x[3])
-        etat = {"parts": parts, "jusqu_au": x[0], "courses": etat["courses"] + 1,
+        etat = {"parts": parts, "base": etat.get("base"), "jusqu_au": x[0], "courses": etat["courses"] + 1,
                 "ajustements": etat["ajustements"] + ajuste}
     return etat

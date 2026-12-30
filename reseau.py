@@ -302,9 +302,11 @@ def choix_melange(modeles, w: np.ndarray, course, connues: dict, gains: dict) ->
 
 # Grille 2 : parts réelles choisies par BrunoD (29/12/2026). Chaque critère est ramené à la même échelle dans la
 # course (moyenne 0, écart 1), puis pondéré. Les colonnes sont celles de preparer(). Sans les cotes : pas de grille.
-PARTS_G2 = {"cote": 90, "carriere": 3.5, "musique": 1.5, "cheval": 2, "hommes": 1.5, "course": 0.8, "forme": 0.7}
-GROUPES_G2 = {"cheval": (0, 5, 6, 7, 8, 12, 13, 14, 15, 16), "hommes": (17, 18), "course": (1, 2, 3),
-              "forme": (9, 10, 11, 19, 20, 21, 22)}
+PARTS_G2 = {"cote": 87, "carriere": 3.5, "musique": 2, "cheval": 2, "hommes": 1.5, "entraineur": 1.5, "conditions": 1,
+            "course": 0.8, "forme": 0.7}
+# hommes = jockey ou driver ; conditions = aptitude à la distance et au terrain du jour.
+GROUPES_G2 = {"cheval": (0, 5, 6, 7, 8, 12, 13, 14, 15, 16), "hommes": (17,), "entraineur": (18,),
+              "conditions": (21, 22), "course": (1, 2, 3), "forme": (9, 10, 11, 19, 20)}
 
 
 def reduit(v) -> np.ndarray:
