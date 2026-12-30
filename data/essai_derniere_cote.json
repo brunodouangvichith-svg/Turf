@@ -8,6 +8,8 @@
    "cote": 2.1,
    "avantage": 0.049,
    "part": 0.0148
-  }
+  },
+  "gagne": true,
+  "cote_finale": 2.0
  }
 ]
