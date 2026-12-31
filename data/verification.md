@@ -8,6 +8,7 @@
 | 2026-12-28 | 18 | aucun |
 | 2026-12-29 | 13 | aucun |
 | 2026-12-30 | en attente du relevé après course | |
+| 2026-12-31 | en attente du relevé après course | |
 
 Sur 81 partants :
 
