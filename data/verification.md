@@ -7,10 +7,10 @@
 | 2026-12-27 | 18 | aucun |
 | 2026-12-28 | 18 | aucun |
 | 2026-12-29 | 13 | aucun |
-| 2026-12-30 | en attente du relevé après course | |
+| 2026-12-30 | 16 | aucun |
 | 2026-12-31 | en attente du relevé après course | |
 
-Sur 81 partants :
+Sur 97 partants :
 
 - musique : 0 changement(s)
 - courses : 0 changement(s)
@@ -21,5 +21,5 @@ Sur 81 partants :
 - valeur : 0 changement(s)
 - poids : 0 changement(s)
 - deferre : 0 changement(s)
-- cote_matin : 69 changement(s)
-- cote_finale : 77 changement(s)
+- cote_matin : 78 changement(s)
+- cote_finale : 93 changement(s)
